@@ -8,7 +8,7 @@ on:
         required: true
       arch:
         description: 'Package architecture'
-        default: 'aarch64_cortex-a35'
+        default: 'aarch64_cortex-a53'
         required: true
       publish:
         description: 'Publish a GitHub release with the result'
