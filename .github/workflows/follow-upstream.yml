@@ -1,0 +1,84 @@
+name: Follow upstream release
+on:
+  schedule:
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Upstream version, empty = auto detect'
+        default: ''
+        required: false
+      arch:
+        description: 'Package architecture'
+        default: 'aarch64_cortex-a35'
+        required: false
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: follow-upstream
+  cancel-in-progress: false
+env:
+  UPSTREAM: slobys/NaiLink
+  DEFAULT_ARCH: aarch64_cortex-a35
+jobs:
+  follow:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Detect version and arch
+        id: detect
+        run: |
+          set -eu
+          version="${{ inputs.version }}"
+          if [ -z "$version" ]; then
+            tag=$(curl -fsSL "https://github.com/$UPSTREAM/releases.atom" | grep -o 'openwrt-v[0-9][0-9.]*' | head -n1)
+            test -n "$tag"
+            version="${tag#openwrt-v}"
+          fi
+          arch="${{ inputs.arch }}"
+          if [ -z "$arch" ]; then arch="$DEFAULT_ARCH"; fi
+          echo "upstream version = $version"
+          echo "arch = $arch"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+      - name: Skip when already built
+        id: skip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          v="${{ steps.detect.outputs.version }}"
+          a="${{ steps.detect.outputs.arch }}"
+          if gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '.artifacts[].name' | grep -qx "daed-router-$v-$a"; then
+            echo "daed-router-$v-$a already exists, nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sync upstream code
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo 'code already up to date'
+          else
+            git merge --no-edit upstream/main
+            git push origin HEAD:main
+          fi
+      - name: Dispatch single arch build
+        if: steps.skip.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          v="${{ steps.detect.outputs.version }}"
+          a="${{ steps.detect.outputs.arch }}"
+          gh workflow run my-arch-ipk.yml --repo "${{ github.repository }}" -f "version=$v" -f "arch=$a" -f publish=false
+          echo "dispatched my-arch-ipk for $v / $a"
