@@ -88,7 +88,7 @@ jobs:
           keep="daed-router-$VERSION-$ARCH.ipk"
           test -f ".build/packages/$keep"
           cp ".build/packages/$keep" .build/artifacts/
-          cp ".build/packages/luci-app-daed-router-$VERSION.ipk" .build/artifacts/
+          if [ -f ".build/packages/luci-app-daed-router-$VERSION.ipk" ]; then cp ".build/packages/luci-app-daed-router-$VERSION.ipk" .build/artifacts/; fi
           cd .build/artifacts
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
