@@ -10,7 +10,7 @@ on:
         required: false
       arch:
         description: 'Package architecture'
-        default: 'aarch64_cortex-a35'
+        default: 'aarch64_cortex-a53'
         required: false
 permissions:
   contents: write
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 env:
   UPSTREAM: slobys/NaiLink
-  DEFAULT_ARCH: aarch64_cortex-a35
+  DEFAULT_ARCH: aarch64_cortex-a53
 jobs:
   follow:
     runs-on: ubuntu-24.04
