@@ -85,7 +85,7 @@
 以 **root** 登录路由器 SSH，执行下面的一行命令打开中文管理菜单。
 
 ```sh
-nl=$(uclient-fetch -O- https://slobys.github.io/NaiLink/install.sh) && sh -c "${nl:?下载为空}" -- --menu
+nl=$(uclient-fetch -O- https://icici001.github.io/NaiLink/install.sh) && sh -c "${nl:?下载为空}" -- --menu
 ```
 
 选择 **1 安装 / 更新** 后，脚本会自动查找最新公开版本（包含测试版）。菜单也保留 **2 卸载**、**3 检查环境** 和 **0 退出**。安装后可运行 `nailink` 再次打开菜单。
