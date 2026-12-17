@@ -464,7 +464,7 @@ CGI 网关内嵌面板，不再要求新窗口。管理服务未运行时，面�
 以 root 在路由器 SSH 中执行，打开中文管理菜单。
 
 ```sh
-nl=$(uclient-fetch -O- https://slobys.github.io/NaiLink/install.sh) && sh -c "${nl:?下载为空}" -- --menu
+nl=$(uclient-fetch -O- https://icici001.github.io/NaiLink/install.sh) && sh -c "${nl:?下载为空}" -- --menu
 ```
 
 选择 **1 安装 / 更新** 后，脚本会自动查找最新公开版本（包含测试版）。菜单也提供卸载、环境检查和退出。安装后可直接运行 `nailink` 再次打开菜单，使用本机菜单卸载时可离线执行。
