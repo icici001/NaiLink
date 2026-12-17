@@ -1,0 +1,107 @@
+name: Build my arch ipk
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (X.Y.Z)'
+        default: '0.6.94'
+        required: true
+      arch:
+        description: 'Package architecture'
+        default: 'aarch64_cortex-a35'
+        required: true
+      publish:
+        description: 'Publish a GitHub release with the result'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.0.9
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --dir apps/web build:openwrt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-web
+          path: apps/web/dist-openwrt/
+  runtime:
+    needs: web
+    runs-on: ubuntu-24.04
+    env:
+      GOOS: linux
+      CGO_ENABLED: '0'
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.0'
+          cache-dependency-path: wing/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: openwrt-web
+          path: dist/
+      - name: Build runtime
+        run: |
+          mkdir -p .build/runtime
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang llvm zstd
+          python3 openwrt/runtime.py --cpu arm64 --wing wing --web dist --version "$VERSION" --work /tmp/daed-runtime-sdk --output .build/runtime
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-runtime-arm64
+          path: .build/runtime/
+  packages:
+    needs: runtime
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version }}
+      ARCH: ${{ inputs.arch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: openwrt-runtime-arm64
+          path: .build/runtime/
+      - name: Build ipk arm64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential gawk gettext libncurses-dev libssl-dev python3 rsync unzip zstd
+          python3 scripts/fetch-openwrt-sdk.py --target ipk-arm64 --work /tmp/daed-sdk
+          python3 openwrt/build.py --target ipk-arm64 --binary .build/runtime/daed --btf-probe .build/runtime/btf-probe --luci-proxy .build/runtime/luci-proxy --version "$VERSION" --work /tmp/daed-sdk --output .build/packages
+      - name: Keep only my architecture
+        run: |
+          set -eu
+          mkdir -p .build/artifacts
+          ls -1 .build/packages
+          keep="daed-router-$VERSION-$ARCH.ipk"
+          test -f ".build/packages/$keep"
+          cp ".build/packages/$keep" .build/artifacts/
+          cp ".build/packages/luci-app-daed-router-$VERSION.ipk" .build/artifacts/
+          cd .build/artifacts
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: daed-router-${{ inputs.version }}-${{ inputs.arch }}
+          path: .build/artifacts/
+      - name: Publish release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="my-$ARCH-v$VERSION"
+          gh release delete "$tag" --yes --cleanup-tag || true
+          gh release create "$tag" .build/artifacts/* --title "daed-router $VERSION $ARCH" --notes "Personal arch build"
